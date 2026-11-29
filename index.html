@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
 <meta charset="utf-8">
-<meta name="app-ver" content="2026-11-22a">
+<meta name="app-ver" content="2026-11-29a">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1b3a8c">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -404,7 +404,8 @@ function showStudentForm(id) {
   $('#fCancel').onclick = closeSheet;
   if (id) $('#fDel').onclick = () => {
     const n = studentSessions(id).length;
-    if (!confirm(`ลบ "${s.name}" พร้อมประวัติ ${n} คาบ และใบแจ้งทั้งหมด?\nลบแล้วกู้คืนไม่ได้`)) return;
+    const nPaid = studentInvoices(id).filter(i => i.status === 'paid').length;
+    if (!confirm(`ลบ "${s.name}" พร้อมประวัติ ${n} คาบ และใบแจ้งทั้งหมด?${nPaid ? `\n\nมีใบแจ้งที่รับเงินแล้ว ${nPaid} ใบ ถ้าลบ ประวัติรายได้ในหน้า 📒 จะหายไปด้วย\nถ้าแค่เลิกเรียน แนะนำให้ติ๊ก "พักเรียน" แทน` : ''}\nลบแล้วกู้คืนไม่ได้`)) return;
     studentSessions(id).forEach(x => del('sessions', x.id)); studentInvoices(id).forEach(x => del('invoices', x.id)); del('students', id);
     closeSheet();
   };
@@ -672,7 +673,7 @@ function showHistory(filter = 'all', rerender) {
   list.forEach(iv => { const k = ((iv.status === 'paid' ? iv.paidAt : iv.issuedAt) || iv.issuedAt || '').slice(0, 7); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(iv); });
   const keys = [...groups.keys()].sort().reverse();
   const html = `
-    <div class="row"><h3 class="grow">ประวัติการเงิน</h3><button class="btn ghost" data-h="close">ปิด</button></div>
+    <div class="row"><h3 class="grow">ประวัติการเงิน</h3><button class="btn" data-h="xls" title="ส่งออกรายการในหมวดที่เลือกเป็น Excel">📊 Excel</button><button class="btn ghost" data-h="close">ปิด</button></div>
     <div class="summary" style="grid-template-columns:repeat(2,minmax(0,1fr));margin:0">
       <div class="sum"><div class="v" style="color:var(--paid)">${money0(paidThisMonth)}</div><div class="k">บาท รับแล้วเดือนนี้</div></div>
       <div class="sum ${pending.length ? '' : 'zero'}"><div class="v" style="color:var(--stamp)">${money0(pendingSum)}</div><div class="k">บาท ยังไม่ได้รับ (${pending.length} ใบ)</div></div>
@@ -698,11 +699,34 @@ function showHistory(filter = 'all', rerender) {
   sh.querySelectorAll('[data-h]').forEach(b => b.onclick = () => {
     const x = b.dataset.x;
     if (b.dataset.h === 'close') closeSheet();
+    else if (b.dataset.h === 'xls') exportInvoicesXls(list, filter);
     else if (b.dataset.h === 'paid') markPaid(x);
     else if (b.dataset.h === 'view') { const f = filter; showInvoice(x, () => showHistory(f)); }
   });
 }
 
+// ส่งออก Excel: รายการใบแจ้ง + สรุปรายได้ที่รับแล้วแยกตามปี (ใช้ประกอบการยื่นภาษีได้)
+function exportInvoicesXls(list, filter) {
+  const rows = list.slice().sort((a, b) => (a.issuedAt || '').localeCompare(b.issuedAt || ''));
+  const hrs = iv => (iv.snap || []).reduce((t, x) => t + (+x.hours || 0), 0);
+  const byYear = {}; rows.filter(iv => iv.status === 'paid' && iv.paidAt).forEach(iv => { const y = +iv.paidAt.slice(0, 4) + 543; byYear[y] = (byYear[y] || 0) + (+iv.amount); });
+  const td = v => `<td>${esc(v)}</td>`, tdn = v => `<td style="mso-number-format:'#,##0.00'">${v}</td>`;
+  const html = `<html><head><meta charset="utf-8"></head><body style="font-family:'TH Sarabun New'">
+    <h3>ประวัติการเงิน สอนพิเศษ (${({ all: 'ทั้งหมด', issued: 'รอชำระ', paid: 'รับเงินแล้ว' })[filter] || 'ทั้งหมด'}) ณ ${thDate(todayISO(), false)}</h3>
+    <table border="1"><tr><th>ที่</th><th>เลขที่</th><th>นักเรียน</th><th>รอบที่</th><th>จำนวนคาบ</th><th>ช่วงวันที่เรียน</th><th>ชั่วโมงรวม</th><th>ยอด (บาท)</th><th>วันที่ออกใบแจ้ง</th><th>สถานะ</th><th>วันที่รับเงิน</th></tr>
+    ${rows.map((iv, i) => `<tr>${td(i + 1)}${td(iv.no)}${td(iv.studentName)}${td(iv.round)}${td(iv.sessionIds.length)}${td(rangeText(iv))}${td(hrs(iv))}${tdn(+iv.amount)}${td(thDate(iv.issuedAt, false))}${td(iv.status === 'paid' ? 'รับเงินแล้ว' : 'รอชำระ')}${td(iv.paidAt ? thDate(iv.paidAt, false) : '')}</tr>`).join('')}
+    </table>
+    ${Object.keys(byYear).length ? `<h3>สรุปรายได้ที่รับแล้ว แยกตามปี (นับตามวันที่รับเงิน)</h3><table border="1"><tr><th>ปี พ.ศ.</th><th>รายได้ (บาท)</th></tr>${Object.keys(byYear).sort().map(y => `<tr>${td(y)}${tdn(byYear[y])}</tr>`).join('')}</table>` : ''}
+    <p>พัฒนาระบบโดย นายศาสตราวุฒิ อาชนะชัย</p></body></html>`;
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + html], { type: 'application/vnd.ms-excel' }));
+  a.download = `สอนพิเศษ-ประวัติการเงิน-${todayISO()}.xls`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+// ข้อความแนบใบแจ้งสำหรับวางใน LINE
+function invoiceText(iv) {
+  const S = db.settings;
+  return [`แจ้งค่าเรียนพิเศษ ${iv.studentName} รอบที่ ${iv.round}`, `เรียน ${iv.sessionIds.length} คาบ (${rangeText(iv)})`, `ยอดชำระ ${money0(iv.amount)} บาท`,
+    `โอนเข้า ${S.bank} ${S.account} ${S.accountName} หรือสแกน QR ในรูป`, S.footer].filter(Boolean).join('\n');
+}
 async function showInvoice(ivId, onBack) {
   const iv = db.invoices[ivId]; if (!iv) return;
   const sid = iv.studentId;
@@ -718,6 +742,7 @@ async function showInvoice(ivId, onBack) {
     <div class="row">
       <button class="btn primary grow" id="vShare">แชร์ / บันทึกรูป</button>
       <button class="btn" id="vCopy">คัดลอกรูป</button>
+      <button class="btn" id="vText" title="คัดลอกข้อความสรุปยอดไว้วางใน LINE">💬 ข้อความ</button>
       <a class="btn" id="vDl" href="${url}" download="${esc(fname)}">ดาวน์โหลด</a>
     </div>
     ${iv.driveUrl ? `<a class="hint" href="${esc(iv.driveUrl)}" target="_blank" rel="noopener">📁 มีสำเนาใน Google Drive แล้ว — เปิดดู</a>` : ''}
@@ -733,6 +758,7 @@ async function showInvoice(ivId, onBack) {
     try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]); toast('คัดลอกรูปแล้ว'); }
     catch (e) { toast('เบราว์เซอร์นี้คัดลอกรูปไม่ได้ ใช้ดาวน์โหลดแทน'); }
   };
+  $('#vText').onclick = async () => { try { await navigator.clipboard.writeText(invoiceText(iv)); toast('คัดลอกข้อความแล้ว วางใน LINE ได้เลย'); } catch (e) { prompt('คัดลอกข้อความนี้', invoiceText(iv)); } };
   if ($('#vPaid')) $('#vPaid').onclick = () => { markPaid(ivId); if (db.invoices[ivId].status === 'paid') (onBack || (() => showDetail(sid)))(); };
 }
 
@@ -917,7 +943,7 @@ function parseSlip(text, fallbackDate, expect) {
 const SUITE = {
   'สอนพิเศษ': { cols: { students: 'students', sessions: 'sessions', invoices: 'invoices' }, set: 'settings' },
   'หาร': { cols: { people: 'split_people', services: 'split_services', payments: 'split_payments' }, set: 'split_settings' },
-  'วันนี้': { cols: { tasks: 'today_tasks', rules: 'today_rules', occ: 'today_occ', pa: 'today_pa' }, set: 'today_settings' },
+  'วันนี้': { cols: { tasks: 'today_tasks', rules: 'today_rules', occ: 'today_occ', pa: 'today_pa', works: 'today_works', wfiles: 'today_wfiles' }, set: 'today_settings' },
   'ปลูกเงิน': { cols: { months: 'plook_months' }, set: 'plook_settings', setKey: 'set' },
 };
 async function suiteRead(app) {
@@ -1060,7 +1086,8 @@ function showSync() {
 
 /* ====================== เริ่มต้น ====================== */
 $('#btnAdd').onclick = () => showStudentForm();
-{ const d = new Date(); $('#today').textContent = `วัน${TH_DAY_FULL[d.getDay()]} ${d.getDate()} ${TH_MONTH_FULL[d.getMonth()]}`; }
+const showToday = () => { const d = new Date(); $('#today').textContent = `วัน${TH_DAY_FULL[d.getDay()]} ${d.getDate()} ${TH_MONTH_FULL[d.getMonth()]}`; };
+showToday();
 $('#btnSettings').onclick = showSettings;
 $('#btnHistory').onclick = () => showHistory();
 // เคยล็อกอินไว้ → แสดงสำเนาข้อมูลคลาวด์ก่อนระหว่างรอซิงก์, ไม่เคย → ใช้ข้อมูลในเครื่อง
@@ -1070,7 +1097,7 @@ document.fonts.ready.then(render);
 if (FIREBASE_CONFIG || readCfg()) loadFirebase().catch(e => { console.warn(e); syncState = 'error'; showSync(); });
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
 // รีเฟรชตัวนับวันเมื่อกลับมาเปิดแอป
-document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { showToday(); render(); } });
 window.__tutor = { db, render, driveCall, afterCloudReady, uploadInvoice, get ready() { return !!startCloud.ready; } };
 </script>
 <script>
