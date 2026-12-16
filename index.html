@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
 <meta charset="utf-8">
-<meta name="app-ver" content="2026-12-16a">
+<meta name="app-ver" content="2026-12-16b">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1b3a8c">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -174,6 +174,7 @@ label.f input,label.f select,label.f textarea{border:1px solid var(--line);borde
 header .tabs{margin-top:8px;gap:6px}
 header .tabs button{border-radius:999px;padding:1px 16px 2px;flex:none}
 header .tabs button.on{background:#fff;color:var(--ink);box-shadow:0 2px 0 rgba(0,0,0,.25)}
+@media (max-width:400px){header{gap:5px;padding-left:10px;padding-right:10px}.iconbtn{width:35px!important;height:36px!important;font-size:19px}header img{width:34px;height:34px}}
 @media (max-width:520px){.iconbtn{width:38px;height:38px}header .tabs button{padding:1px 12px 2px}}
 
 .card{border:1px solid var(--line);border-radius:22px;box-shadow:0 3px 0 var(--edge),0 14px 26px -22px rgba(15,36,99,.5);padding:14px 16px 14px 68px}
@@ -183,7 +184,7 @@ header .tabs button.on{background:#fff;color:var(--ink);box-shadow:0 2px 0 rgba(
 .sum .v{font-size:36px}
 .inv,.owe,.others{border-radius:16px;border-width:1px}
 .inv{box-shadow:0 2px 0 var(--edge)}
-@media (max-width:520px){.sum{padding:8px 10px 6px}.sum .v{font-size:29px}header{gap:6px}.brand{min-width:0}header h1{white-space:nowrap}#today{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
+@media (max-width:520px){.sum{padding:8px 10px 6px}.sum .v{font-size:29px}header{gap:6px}.brand{min-width:0;overflow:hidden}header h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:24px}#today{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
 </style>
 </head>
 <body>
